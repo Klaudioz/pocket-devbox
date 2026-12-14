@@ -1,5 +1,7 @@
 # VM Bridge + E2B with T3 Code and OpenCode
 
+> **Simpler alternative:** [Paseo on Instabox](docs/paseo-instabox.md), one always-on cloud machine used from a Mac, iPhone and iPad.
+
 **Mobile access during a home outage · 13 December 2026** — Host the VM Bridge controller independently of your home network. Pair your iPhone before an outage. With cellular data and the cloud services available, the phone can send a message to wake E2B while every computer at home is off. Only E2B sandboxes doing work or waiting to pause consume running compute. Keep Claude Code, Codex, OpenCode with Z.ai and Antigravity available as separate choices, subject to the Antigravity limitation below.
 
 ## Recommended architecture · Google Cloud e2-micro behind Tailscale
