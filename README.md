@@ -1,105 +1,69 @@
-# Pocket Devbox · Rex on Mac and Linux
+# Pocket Devbox
 
-Start a coding agent on the host that should keep running it. Choose the **Mac** for the custom Nushell dashboard and macOS tools. Choose **cloud** for work you want to pick up from an iPhone or iPad while the Mac is asleep.
+One always-on Linux host runs Rex Server, the working trees, shells and coding agents. The iPhone and Mac connect to that same host over Tailscale. Either client can disappear without taking the other offline.
 
-| Host | What runs there | Status on 15 December 2026 |
+**Deployment status** — Configuration and setup scripts are available. A live Linux deployment, phone handoff and replacement Mac restore still need verification.
+
+## Pick a host
+
+For one developer using hosted models, start with VPS-3. Choose dedicated hardware if concurrent builds and containers consistently need more RAM or predictable CPU access. Compare network responsiveness from both Wi-Fi and cellular before committing to a region.
+
+| OVHcloud worldwide listing, 15 Dec 2026 | Resources | Starting price |
 | --- | --- | --- |
-| Mac | Bundled Rex Server 1.0.1, local checkouts and dashboard | Running with owner-only Tailscale access |
-| Cloud | A second personal Rex Server, Linux checkouts and agent CLIs | Proposed setup below, untested on a live VM |
+| [VPS-3](https://www.ovhcloud.com/en/vps/) | 6 vCores, 12 GB RAM, 100 GB NVMe, weekly backup | $12.32/month |
+| [Kimsufi KS-1 bare metal](https://eco.ovhcloud.com/en/kimsufi/) | Xeon D-1520, 4 cores / 8 threads, 32 GB RAM, dual disks from 2 × 480 GB | $18.80/month plus $18.80 setup, listed as coming soon |
 
-Each server owns its sessions, files and credentials. Pairing another device gives it access to that server. To move work between hosts, push the branch, pull it on the other host and start a new session there.
+Check regional pricing, stock, taxes and commitment at checkout. On bare metal, configure disk mirroring and monitor disk health. Keep an independent encrypted backup on either plan. A single host is a single point of failure.
 
-## The Mac setup
+## Set up the Linux account
 
-In **Rex → Settings → Server**, sign in to Tailscale and enable both **Serve over Tailscale** and **Limit access to your Tailscale account**. Leave **Tags** empty. Select **Pair** to connect a device to the Mac. The remote address on this screen belongs to the Mac and requires the Mac to be awake.
-
-The Mac uses Nushell, vertical tabs, 19 pt text and copy on select. AeroSpace puts Rex on workspace 1. Option-G brings it forward.
-
-```sh
-rex-work ~/src/my-project
-```
-
-`rex-work` is a custom launcher in my private dotfiles. It opens a fresh persistent session with a shell, GitHub panel and subscription usage strip. In a dashboard session, tabs opened with Cmd-T or **+** get both panels. Plain sessions and layouts created through the CLI stay unchanged.
-
-| Shortcut | Action |
-| --- | --- |
-| Cmd-Shift-G | Toggle GitHub. Press Tab inside the panel to switch between issues and pull requests. |
-| Cmd-Shift-U | Toggle subscription usage below the terminal. Press r inside the strip to refresh. |
-| Cmd-Option-U | Toggle the mcc system and account panel. |
-| Cmd-D | Split the current tab. |
-| Cmd-[ / Cmd-] | Cycle through panes. |
-| Cmd-1 through Cmd-9 | Select a tab in sidebar order. |
-
-The Mac's `~/.config/rex/init.lua` links to `rex/init.lua` in the dotfiles. It loads the GitHub and mcc [Rex extensions](https://github.com/luongnv89/rex-extensions), invokes `rex/usage.py` and starts `rex/new-tabs.lua`. The Mac launcher uses `open -a Rex`. On a stock installation, use `rex new work` for a plain session.
-
-Local agent commands include `claude-rex` for Claude Code's classic renderer, `codex`, `agx` for Antigravity and `opencode`. For Z.ai, select a `zai-coding-plan` model in OpenCode.
-
-## Set up the cloud host
-
-Use a fresh, always-on Linux VM with systemd, persistent home storage and SSH access. Disable idle suspension if the provider offers it. A suspended VM cannot answer a Rex connection. Use a regular Linux account for the server and the agents.
-
-### 1. Start Rex at boot
-
-On the VM, follow the [Linux installation guide](https://www.superlogical.com/rex/docs/linux/installation) using the **tarball** option for a standalone binary. Verify that `command -v rex` returns `/usr/local/bin/rex`, or adjust the path below.
-
-This setup uses one systemd user service to start the embedded Tailscale node at boot, before any client connects. Skip `rex server install` when using this unit to avoid competing services.
-
-Create `~/.config/systemd/user/pocket-devbox.service` under the Linux account, creating the parent directories if needed.
-
-```ini
-[Unit]
-Description=Personal Rex Server for Pocket Devbox
-
-[Service]
-ExecStart=/usr/local/bin/rex server run --tailscale --tailscale-hostname pocket-devbox
-Restart=on-failure
-RestartSec=5
-
-[Install]
-WantedBy=default.target
-```
-
-Run these commands on the VM. Lingering keeps the user service running after the last SSH logout.
+1. Provision an always-on Linux host with systemd, persistent home storage, a regular user and key-based SSH. Keep a provider console and recovery codes accessible from the phone. Restrict administrative access and leave public Rex ports closed.
+2. Install Git, GitHub CLI, Python 3 with curses and Node.js 20+ on the service PATH. Follow the [Rex Linux tarball instructions](https://www.superlogical.com/rex/docs/linux/installation) for a standalone binary at `/usr/local/bin/rex`. This project provides its own user services. Skip the default Rex socket installer.
+3. Sign in over SSH as the development user and run the following commands.
 
 ```sh
-loginctl enable-linger
-loginctl show-user "$USER" -p Linger
-systemctl --user daemon-reload
-systemctl --user enable --now pocket-devbox.service
-systemctl --user is-active pocket-devbox.service
+git clone https://github.com/Klaudioz/pocket-devbox.git ~/pocket-devbox
+cd ~/pocket-devbox
+./setup.sh
 rex --autostart=false server status
 ```
 
-Expect `Linger=yes` and `active`. If startup fails, inspect `journalctl --user -u pocket-devbox.service -b`. Keep logs private because they can include a sign-in link.
+[Setup](setup.sh) checks prerequisites, pins [Rex extensions](https://github.com/luongnv89/rex-extensions), checks the Lua configuration, enables lingering and starts [Rex](systemd/pocket-devbox.service) with a [tab watcher](systemd/pocket-tabs.service). The checkout must stay at `~/pocket-devbox`. The service reads [init.lua](rex/init.lua) through `REX_CONFIG`. Existing sessions stay running when setup is repeated. After upgrades, save work before restarting the service.
 
-### 2. Pair the clients
+4. Enable MagicDNS and HTTPS certificates on the tailnet. Follow the private sign-in link from server status. Enroll the embedded Rex node as **pocket-devbox** under your own account, untagged, with the default owner-only access. Confirm the assigned HTTPS address in server status. Resolve duplicate names before pairing. See [Rex remote access](https://www.superlogical.com/rex/docs/linux/remote-access).
+5. Authenticate GitHub on Linux with `gh auth login`, then verify `gh auth status` and push a disposable branch. Install and sign in to the agent CLIs you actually use in this account. Test them from a Rex shell with SSH disconnected. Keep credentials scoped to the projects on this host. Agents running as this user can read its files.
+6. Clone your projects on Linux. Push any outstanding Mac changes first, including work on side branches. Transfer ignored files and secrets separately if needed. Local processes, stashes and agent histories do not move with a clone.
 
-1. Enable MagicDNS and HTTPS certificates on the tailnet. Rex's [built-in Tailscale integration](https://www.superlogical.com/rex/docs/linux/remote-access) registers the VM's Rex Server as its own device.
-2. Open the sign-in link from the VM's server status and use the same Tailscale account as on the Mac. Keep the node untagged and retain the owner-only default. No public Rex port is needed.
-3. Run `rex server status` again on the VM. Once HTTPS is ready, copy its actual URL. On the Mac, connect Tailscale and replace the example URL below.
+## Pair an iPhone and a Mac
+
+- **iPhone** — In [Rex for iOS](https://www.superlogical.com/rex/docs/reference/ios-settings), sign in to Tailscale with the same account. Run `rex server tailscale pair` on Linux and scan the QR code, or add the exact HTTPS address under Remote Hosts. Store that address privately for recovery.
+- **Any Mac** — Install Rex and Tailscale, sign in, then add the Linux HTTPS address as **cloud** in Remote Hosts. If your dotfiles already declare this host, skip manual registration. Select **cloud** before creating tabs. The Mac app uses its [bundled helper for actions](https://www.superlogical.com/rex/docs/reference/lua). Leave **Serve over Tailscale** off on the Mac.
+- **Replacement Mac with my private dotfiles** — Use the same Apple Silicon account setup, clone the private dotfiles to `~/dotfiles` and run `./bootstrap.sh` there. Sign in to Tailscale, approve macOS prompts and launch Rex after the Linux peer is visible. If Rex opened before sign-in, run `rex config reload` on the Mac. Run `rex-work --check` and then `rex-work` to list existing cloud sessions. The private launcher discovers the owner’s named peer and never creates a local fallback session. The public checkout contains no private host address.
+
+## Work and hand off
+
+1. On the Mac, create a session under **cloud** or run `rex -S cloud new project`. In that terminal run `hostname`, enter the Linux checkout and start the agent. Use a plain session on a small screen.
+2. Test with `sleep 60 && echo finished`. Disconnect SSH and shut the Mac lid. On cellular, open the same session on the phone and check the output. Edit a disposable file there.
+3. Reopen that session on the Mac and check the file and scrollback. There is no sync step. Closing a client preserves work. Killing a session ends its processes.
+4. Once this works and all local work is accounted for, turn off Mac sharing and remove its old host entry from other devices. Keep **cloud** as the sole workspace.
+
+### Optional dashboard
+
+The private Mac launcher accepts `rex-work --new project /absolute/linux/project/path`. The server also supports the following actions from a Rex terminal on Linux.
 
 ```sh
-rex hosts add cloud https://pocket-devbox.example.ts.net
-rex -S cloud whoami
-rex -S cloud ls
+rex do github_panel
+rex do subscription_usage
 ```
 
-4. On the iPhone and iPad, connect Tailscale with the same account. Run `rex server tailscale pair` on the **VM** and scan the QR code in Rex on each device. Keep the Mac and cloud entries distinct.
+Cmd-Shift-G toggles GitHub, Cmd-Shift-U toggles usage and Cmd-Option-U toggles mcc when the Mac has the matching action bindings. New app tabs in dashboard sessions inherit the panels. The [usage strip](rex/usage.py) uses optional mcc and CodexBar CLIs. Missing providers show as unavailable. It can read the Linux user's OpenCode credentials for Z.ai. Keep auth files, logs, generated output and screenshots outside Git.
 
-### 3. Verify that work survives a disconnect
+### Optional local Mac development
 
-From the Mac, create a session on the VM.
+For workflows requiring Xcode or another Mac-only tool, select the Mac's local host explicitly. This creates a separate workspace that depends on the Mac staying available. Push the branch before switching back to Linux. The cloud workflow needs no Mac-hosted sessions.
 
-```sh
-rex -S cloud new smoke-test
-```
+## Recovery checks
 
-Open **cloud → smoke-test** in Rex. Run `hostname` and then `sleep 60 && echo finished` inside that terminal. Log out of SSH, disconnect the Mac and open the same session on the phone over cellular with Tailscale connected. Check for the VM hostname and the completed output. Repeat from the iPad.
-
-Before starting real work, reboot the empty VM and check that the phone can reconnect without an SSH login. This tests automatic startup. Running processes can be lost during a reboot.
-
-## Daily workflow
-
-Clone the project on the VM, install the Linux versions of the agents you use and authenticate as the service account. Start with a disposable repository and limited credentials. The Mac's dashboard scripts, keychain and agent sign-ins stay on the Mac.
-
-Create a session with `rex -S cloud new project` from the Mac, or open a terminal under **cloud** on a paired device. Change into the VM checkout and start the agent there. Reopen that session from any paired device to continue. Push commits regularly so the project can be recovered if the VM is lost.
+- **After logout or reboot** — Before using real projects, reboot the empty host and connect from the phone without logging into SSH. Check `loginctl show-user "$USER" -p Linger` and `systemctl --user status pocket-devbox pocket-tabs` if it fails. Inspect logs privately. [Session restore](https://www.superlogical.com/rex/docs/features/session-restore) can recover layout and supported agents. Arbitrary processes may need restarting.
+- **Lost client** — Revoke the device in Tailscale and revoke exposed credentials. Reconnect from another signed-in device.
+- **Lost server** — Push branches frequently. Schedule encrypted off-provider backups of unpushed files and required state, protect the recovery key separately and test a restore. Backups are not configured by this installer. Rebuild from this repository, restore files, enroll a fresh node after retiring the old one and reconnect both clients. Avoid running two copies of a saved Tailscale identity.

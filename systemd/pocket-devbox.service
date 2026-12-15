@@ -1,0 +1,14 @@
+[Unit]
+Description=Personal Rex Server
+Wants=pocket-tabs.service
+
+[Service]
+Environment=PATH=%h/.local/bin:%h/.nix-profile/bin:/usr/local/bin:/usr/bin:/bin
+Environment=REX_CONFIG=%h/pocket-devbox/rex/init.lua
+ExecStart=/usr/local/bin/rex server run --tailscale --tailscale-hostname pocket-devbox
+Restart=on-failure
+RestartSec=5
+UMask=0077
+
+[Install]
+WantedBy=default.target

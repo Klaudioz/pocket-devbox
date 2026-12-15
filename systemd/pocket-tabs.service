@@ -1,0 +1,11 @@
+[Unit]
+Description=Follow Rex dashboard tabs
+After=pocket-devbox.service
+PartOf=pocket-devbox.service
+
+[Service]
+Environment=PATH=%h/.local/bin:%h/.nix-profile/bin:/usr/local/bin:/usr/bin:/bin
+Environment=REX_AUTOSTART=0
+ExecStart=/usr/local/bin/rex do %h/pocket-devbox/rex/new-tabs.lua --all
+Restart=always
+RestartSec=5
