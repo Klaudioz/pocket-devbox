@@ -1,266 +1,105 @@
-# Paseo on Instabox: setup plan
+# Pocket Devbox · Rex on Mac and Linux
 
-**Reviewed 14 December 2026.** Run one [Paseo](https://github.com/getpaseo/paseo) daemon on an always-on [Instabox](https://instabox.sh/docs) machine. The Mac, iPhone and iPad are only clients, so any one of them can be off without stopping work.
+Start a coding agent on the host that should keep running it. Choose the **Mac** for the custom Nushell dashboard and macOS tools. Choose **cloud** for work you want to pick up from an iPhone or iPad while the Mac is asleep.
 
-**Status: not yet tested.** This plan was written from vendor documentation. No step has been run against a live machine. Both products change quickly, so check `--help` and the linked pages when a command behaves differently.
+| Host | What runs there | Status on 15 December 2026 |
+| --- | --- | --- |
+| Mac | Bundled Rex Server 1.0.1, local checkouts and dashboard | Running with owner-only Tailscale access |
+| Cloud | A second personal Rex Server, Linux checkouts and agent CLIs | Proposed setup below, untested on a live VM |
 
-```mermaid
-flowchart LR
-  Mac["Mac · Paseo desktop"] --> Relay["Paseo relay · end-to-end encrypted"]
-  Phone["iPhone · Paseo app"] --> Relay
-  Tablet["iPad · Paseo app"] --> Relay
-  Web["Any browser · app.paseo.sh"] --> Relay
-  Daemon["Instabox machine · Paseo daemon"] -->|Outbound connection| Relay
-  Daemon --> Agents["Claude Code · Codex · OpenCode with Z.ai · Antigravity"]
-  Agents --> Repos["Repos and worktrees on /data"]
-  Repos -->|Push| Git["GitHub"]
+Each server owns its sessions, files and credentials. Pairing another device gives it access to that server. To move work between hosts, push the branch, pull it on the other host and start a new session there.
+
+## The Mac setup
+
+In **Rex → Settings → Server**, sign in to Tailscale and enable both **Serve over Tailscale** and **Limit access to your Tailscale account**. Leave **Tags** empty. Select **Pair** to connect a device to the Mac. The remote address on this screen belongs to the Mac and requires the Mac to be awake.
+
+The Mac uses Nushell, vertical tabs, 19 pt text and copy on select. AeroSpace puts Rex on workspace 1. Option-G brings it forward.
+
+```sh
+rex-work ~/src/my-project
 ```
 
-## Decisions
+`rex-work` is a custom launcher in my private dotfiles. It opens a fresh persistent session with a shell, GitHub panel and subscription usage strip. In a dashboard session, tabs opened with Cmd-T or **+** get both panels. Plain sessions and layouts created through the CLI stay unchanged.
 
-| Topic | Choice | Reason |
-|---|---|---|
-| Plan | Pilot on Free, then Pro for real use | Free always pauses when idle and enforces cooldowns that block every device |
-| Size | 4 vCPU / 8 GB | The Instabox default, and the only Free size |
-| Template | `agent-browser` | The default. Includes Claude Code, Codex, OpenCode and Docker |
-| Client access | Paseo relay on every device | Same path for all three devices, with no VPN or open port |
-| Paseo port 6767 | Never published | The relay uses an outbound connection |
-| Source of truth | GitHub | Work must survive losing the machine |
+| Shortcut | Action |
+| --- | --- |
+| Cmd-Shift-G | Toggle GitHub. Press Tab inside the panel to switch between issues and pull requests. |
+| Cmd-Shift-U | Toggle subscription usage below the terminal. Press r inside the strip to refresh. |
+| Cmd-Option-U | Toggle the mcc system and account panel. |
+| Cmd-D | Split the current tab. |
+| Cmd-[ / Cmd-] | Cycle through panes. |
+| Cmd-1 through Cmd-9 | Select a tab in sidebar order. |
 
-Instabox machines are Firecracker microVMs rather than conventional VPS instances, but they run systemd and keep `/data` (including the home directory, `/data/home`) across pauses and stops.
+The Mac's `~/.config/rex/init.lua` links to `rex/init.lua` in the dotfiles. It loads the GitHub and mcc [Rex extensions](https://github.com/luongnv89/rex-extensions), invokes `rex/usage.py` and starts `rex/new-tabs.lua`. The Mac launcher uses `open -a Rex`. On a stock installation, use `rex new work` for a plain session.
 
-### Free and Pro
+Local agent commands include `claude-rex` for Claude Code's classic renderer, `codex`, `agx` for Antigravity and `opencode`. For Z.ai, select a `zai-coding-plan` model in OpenCode.
 
-| | Free | Pro |
-|---|---|---|
-| Price | $0 | $20/month, including $20 of usage |
-| Idle pause | Fixed at 30 minutes | 5 to 30 minutes, or off |
-| Maximum run | Starts at 2 hours, extends with use to 8 | Unlimited by default |
-| Cooldown after a maximum run | 5–20 minutes, then 60–75, then 120–135 for back-to-back runs | None |
-| Other limits | 1 machine, 20 GB disk. The API also documents a monthly hours limit without stating the number | 200 GB disk included |
+## Set up the cloud host
 
-At the listed rates ($0.004 per vCPU-hour, $0.00225 per GB-hour), 4 vCPU / 8 GB costs about $0.034/hour, or **about $25 for a 730-hour month** including the plan fee. A 2 vCPU / 4 GB machine stays within the included $20. Model usage, extra egress and taxes are separate.
+Use a fresh, always-on Linux VM with systemd, persistent home storage and SSH access. Disable idle suspension if the provider offers it. A suspended VM cannot answer a Rex connection. Use a regular Linux account for the server and the agents.
 
-## Before you start
+### 1. Start Rex at boot
 
-- An Instabox account, a GitHub account with two-factor authentication, and subscriptions or API keys for the agents you want.
-- A password manager and recovery codes that work from the iPhone or iPad alone.
-- The Paseo desktop app on the Mac, and the Paseo app on the iPhone and iPad.
-- One disposable private repository for the pilot.
+On the VM, follow the [Linux installation guide](https://www.superlogical.com/rex/docs/linux/installation) using the **tarball** option for a standalone binary. Verify that `command -v rex` returns `/usr/local/bin/rex`, or adjust the path below.
 
-The Mac is used for the first setup because the Instabox CLI is convenient there. Nothing afterwards depends on it. The Instabox dashboard has a browser terminal that can be used from the iPad or iPhone.
+This setup uses one systemd user service to start the embedded Tailscale node at boot, before any client connects. Skip `rex server install` when using this unit to avoid competing services.
 
-## 1. Create the machine
+Create `~/.config/systemd/user/pocket-devbox.service` under the Linux account, creating the parent directories if needed.
 
-On the Mac:
+```ini
+[Unit]
+Description=Personal Rex Server for Pocket Devbox
 
-```bash
-npx instabox@latest
-instabox create --name devbox
-instabox exec devbox -- uname -a
+[Service]
+ExecStart=/usr/local/bin/rex server run --tailscale --tailscale-hostname pocket-devbox
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
 ```
 
-The first command signs you in, installs the CLI and adds Instabox skills to local coding agents. To install only the CLI, use `npm install -g instabox` and sign in with `instabox login`.
+Run these commands on the VM. Lingering keeps the user service running after the last SSH logout.
 
-## 2. Install Paseo as a service
-
-1. In the Instabox dashboard, open `devbox`, then **Integrations → Paseo**.
-2. Select **Create SSH token**, then **Set up Paseo**.
-3. Check the service from the Mac:
-
-```bash
-instabox exec devbox -- systemctl is-active paseo-instabox
-instabox exec devbox -- systemctl is-enabled paseo-instabox
-instabox exec devbox -- systemctl cat paseo-instabox
+```sh
+loginctl enable-linger
+loginctl show-user "$USER" -p Linger
+systemctl --user daemon-reload
+systemctl --user enable --now pocket-devbox.service
+systemctl --user is-active pocket-devbox.service
+rex --autostart=false server status
 ```
 
-Expect `active` and `enabled`. If not, select **Set up again** in the dialog.
+Expect `Linger=yes` and `active`. If startup fails, inspect `journalctl --user -u pocket-devbox.service -b`. Keep logs private because they can include a sign-in link.
 
-Read the unit file before continuing. Note its `User`, its `PASEO_HOME` if set, its listen address and the path of the `paseo` binary. **Every `paseo` command below must run as that user and against that home.** If the home is not `~/.paseo`, add `--home <path>`. If `paseo` is not on `PATH`, use the full path from the unit.
+### 2. Pair the clients
 
-## 3. Set a password and enable the relay
+1. Enable MagicDNS and HTTPS certificates on the tailnet. Rex's [built-in Tailscale integration](https://www.superlogical.com/rex/docs/linux/remote-access) registers the VM's Rex Server as its own device.
+2. Open the sign-in link from the VM's server status and use the same Tailscale account as on the Mac. Keep the node untagged and retain the owner-only default. No public Rex port is needed.
+3. Run `rex server status` again on the VM. Once HTTPS is ready, copy its actual URL. On the Mac, connect Tailscale and replace the example URL below.
 
-Do this before adding any device, so that each one stores the right password.
-
-```bash
-instabox ssh devbox
+```sh
+rex hosts add cloud https://pocket-devbox.example.ts.net
+rex -S cloud whoami
+rex -S cloud ls
 ```
 
-On the machine:
+4. On the iPhone and iPad, connect Tailscale with the same account. Run `rex server tailscale pair` on the **VM** and scan the QR code in Rex on each device. Keep the Mac and cloud entries distinct.
 
-```bash
-paseo daemon set-password
-sudo systemctl restart paseo-instabox
-paseo daemon status
-ss -ltn | grep 6767
+### 3. Verify that work survives a disconnect
+
+From the Mac, create a session on the VM.
+
+```sh
+rex -S cloud new smoke-test
 ```
 
-Save the password in your password manager. The listener should be on `127.0.0.1`. Then enable the relay and print a pairing code:
+Open **cloud → smoke-test** in Rex. Run `hostname` and then `sleep 60 && echo finished` inside that terminal. Log out of SSH, disconnect the Mac and open the same session on the phone over cellular with Tailscale connected. Check for the VM hostname and the completed output. Repeat from the iPad.
 
-```bash
-paseo daemon pair --relay
-```
+Before starting real work, reboot the empty VM and check that the phone can reconnect without an SSH login. This tests automatic startup. Running processes can be lost during a reboot.
 
-**Treat the QR code and link as credentials.** Do not paste them into chat, issues or this repository.
+## Daily workflow
 
-Confirm on the Mac that nothing is published:
+Clone the project on the VM, install the Linux versions of the agents you use and authenticate as the service account. Start with a disposable repository and limited credentials. The Mac's dashboard scripts, keychain and agent sign-ins stay on the Mac.
 
-```bash
-instabox port ls devbox
-```
-
-## 4. Pair all three devices
-
-| Device | Steps |
-|---|---|
-| iPhone | Scan the QR code in the Paseo app, then enter the daemon password |
-| iPad | The same, or choose **Paste pairing link** |
-| Mac | Add the host with the pairing link, then enter the daemon password |
-| Browser fallback | Open `app.paseo.sh` and add the host with the pairing link |
-
-Name the host `devbox` everywhere. **The Mac app also starts its own local daemon.** Work started on that local host stops when the Mac does, so check that `devbox` is selected before starting an agent.
-
-Once the Mac works through the relay, the SSH token from step 2 is no longer needed. Anyone holding it can open a shell, so revoke it:
-
-```bash
-instabox ssh-token --revoke devbox
-```
-
-This revokes every SSH token for the machine. `instabox ssh` uses short-lived certificates instead of these tokens.
-
-## 5. Sign in to the agents
-
-Run these on the machine, as the Paseo service user. Complete browser sign-ins on whichever device is convenient.
-
-| Agent | Sign-in | Notes |
-|---|---|---|
-| Claude Code | `claude`, then follow the prompt | Confirm the intended account |
-| Codex | `codex login --device-auth` | Device sign-in may need enabling in ChatGPT security settings |
-| OpenCode + Z.ai | `opencode auth login`, then **Z.AI Coding Plan** or **Z.AI** | Paseo needs 2.0.10 or later if you use OpenCode 2 |
-| Antigravity | Install [`agy`](https://antigravity.google/docs/getting-started?tab=cli) 1.5.1 or later, then see below | Not listed among the template's agents |
-
-**Antigravity keeps separate sign-ins for SSH sessions and background services.** Paseo runs as a service, so sign in without the SSH variables:
-
-```bash
-env -u SSH_CONNECTION -u SSH_CLIENT -u SSH_TTY agy
-```
-
-If that fails because no system keyring is available, sign in with plain `agy` over SSH. Then merge this into Paseo's `config.json` so that it uses the SSH sign-in, and run `paseo reload`:
-
-```json
-{
-  "agents": {
-    "providers": {
-      "antigravity": {
-        "env": { "SSH_CONNECTION": "paseo" }
-      }
-    }
-  }
-}
-```
-
-In Paseo, open **Settings → Providers** on `devbox` and run the diagnostic report for each agent. Antigravity defaults to **Full access**. Choose **Default** if you want approval prompts.
-
-## 6. Connect GitHub
-
-Create a fine-grained personal access token limited to the repositories you need, with an expiry date. Grant **Contents: read and write**, plus **Pull requests: read and write** if agents should open pull requests. Protect `main` on GitHub.
-
-On the machine, run `gh auth login`, choose GitHub.com, HTTPS and **Paste an authentication token**. Then:
-
-```bash
-gh auth setup-git
-git config --global user.name "YOUR NAME"
-git config --global user.email "YOUR GITHUB NOREPLY ADDRESS"
-mkdir -p ~/repos
-git clone https://github.com/OWNER/REPO.git ~/repos/REPO
-```
-
-**Why not Instabox Secrets?** They keep the real key off the machine, but only login shells receive them. Systemd services do not, so agents started by Paseo would not see them by default. Adding them to the service is a possible later improvement and needs its own test.
-
-In Paseo, add `~/repos/REPO` as a project and start each task in a new worktree.
-
-## 7. Pilot on Free
-
-Wait for the machine to pause itself after 30 idle minutes. **A message sent in Paseo does not wake it**, because the daemon is paused too. Open the machine's **Files** tab in the dashboard, wait for it to run, then return to Paseo. A machine you paused yourself needs **Resume** instead.
-
-Run these checks with the disposable repository:
-
-| Check | Pass condition |
-|---|---|
-| Mac independence | Start a task from the Mac and shut the Mac down. The task continues |
-| iPhone | On cellular, follow up in the same conversation and answer an approval |
-| iPad | Open the same conversation, review the diff and push a branch |
-| Browser | `app.paseo.sh` shows the same conversation |
-| Agents | Claude Code, Codex, OpenCode with a GLM model, and Antigravity each report the expected directory and branch |
-| Long task | An agent that waits silently on a model for a long time is not paused midway |
-| Reboot | After `instabox exec devbox -- sudo reboot`, all devices reconnect without a manual step |
-| Exposure | `instabox port ls devbox` lists no published Paseo port |
-| Memory | `free -h` shows headroom while your real build and tests run |
-
-Stop here if any check fails. Do not work around a failure by publishing port 6767.
-
-## 8. Move to Pro and keep it on
-
-Upgrade in the dashboard under **Billing**, then:
-
-```bash
-instabox auto-suspend devbox 0
-instabox max-run devbox -1
-instabox get devbox
-```
-
-Confirm that the idle pause is off and the maximum runtime is unlimited. Review the spending limit in **Billing**: set it high enough for a full month, because reaching it can block the machine.
-
-Leave the machine untouched overnight, then open Paseo from the iPhone on cellular. It should connect without visiting the dashboard.
-
-## 9. Back up
-
-1. **Push work to GitHub often.** Unpushed work exists on one machine at one provider.
-2. Save a snapshot after setup and before major upgrades:
-
-```bash
-instabox exec devbox -- sync
-instabox snapshot save devbox --name devbox-2026-12-14
-instabox snapshot ls
-```
-
-Snapshots contain agent sign-ins and Git credentials. They stay with the same provider, so they do not replace GitHub. `instabox restore devbox --snapshot NAME` **erases everything on the machine since that snapshot**. Do not run a second machine from the same snapshot while the first is running, because both would carry the same Paseo identity.
-
-Test recovery once: create a fresh machine, repeat steps 2 to 6 and confirm that you can continue from GitHub alone.
-
-## Security
-
-- **The machine is the security boundary.** Agents have passwordless `sudo` in the default setup and can read every credential on it. Worktrees separate files, not access.
-- Use a separate machine for projects that must not see each other.
-- Keep production credentials, cloud administrator keys and your password vault token off the machine.
-- Use spending limits on model API keys.
-- For untrusted code, use a separate machine with an [outbound network policy](https://instabox.sh/docs/security/network-policy.md).
-
-**If a device is lost:** change the daemon password and restart the service. Revoke the GitHub token, and the Instabox and agent sessions that device could reach. Then reconnect the remaining devices.
-
-**If the machine may be compromised:** pause it, revoke every credential it held, and build a new one from GitHub. Do not restore a recent snapshot.
-
-## Troubleshooting
-
-| Symptom | Check |
-|---|---|
-| All devices offline | Machine state in the dashboard, then billing and cooldown status |
-| Machine runs, devices offline | `systemctl status paseo-instabox`, then `paseo daemon status` |
-| One device offline | Its stored password, then pair it again |
-| Agent missing in Paseo | Diagnostic report. The service may have a different `PATH` from your shell |
-| Agent signed out only in Paseo | Sign-in was done as another user, or see the Antigravity note above |
-| Task stopped with the Mac | It was started on the Mac's local host instead of `devbox` |
-| No iOS notifications | Confirm that the relay is enabled. Direct connections have an [open issue](https://github.com/getpaseo/paseo/issues/11517) |
-
-## Open risks
-
-- Instabox is new: its npm package was first published in October 2026. No independent reviews were found, and its terms have not been reviewed here. Read them before storing private code.
-- The dashboard's Paseo setup does not document the service user, the home directory or how Paseo is updated. Step 2 checks the first two.
-- Work that needs macOS, such as Xcode builds, cannot run on this Linux machine.
-
-**Exit path:** the design does not depend on Instabox. On any always-on Linux VPS, install the agents, run `npm install -g @getpaseo/cli`, run Paseo as a service and repeat steps 3 to 6.
-
-## Sources
-
-- Instabox: [Paseo guide](https://instabox.sh/docs/use-cases/ade/paseo.md), [auto-pause and max-run](https://instabox.sh/docs/machines/auto-pause.md), [pricing](https://instabox.sh/docs/account/pricing.md), [SSH](https://instabox.sh/docs/access/ssh.md), [Secrets](https://instabox.sh/docs/security/secrets.md), [snapshots](https://instabox.sh/docs/machines/snapshots.md)
-- Paseo: [connectivity](https://github.com/getpaseo/paseo/blob/main/public-docs/connectivity.md), [security](https://github.com/getpaseo/paseo/blob/main/public-docs/security.md), [CLI](https://github.com/getpaseo/paseo/blob/main/public-docs/cli.md), [Antigravity](https://github.com/getpaseo/paseo/blob/main/public-docs/supported-providers/antigravity.md), [OpenCode](https://github.com/getpaseo/paseo/blob/main/public-docs/supported-providers/opencode.md)
+Create a session with `rex -S cloud new project` from the Mac, or open a terminal under **cloud** on a paired device. Change into the VM checkout and start the agent there. Reopen that session from any paired device to continue. Push commits regularly so the project can be recovered if the VM is lost.
