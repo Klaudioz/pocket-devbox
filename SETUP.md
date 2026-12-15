@@ -52,3 +52,12 @@ For workflows requiring Xcode or another Mac-only tool, select the Mac's local h
 - **After logout or reboot** — Before using real projects, reboot the empty host and connect from the phone without logging into SSH. Check `loginctl show-user "$USER" -p Linger` and `systemctl --user status pocket-devbox pocket-tabs` if it fails. Inspect logs privately. [Session restore](https://www.superlogical.com/rex/docs/features/session-restore) can recover layout and supported agents. Arbitrary processes may need restarting.
 - **Lost client** — Revoke the device in Tailscale and revoke exposed credentials. Reconnect from another signed-in device.
 - **Lost server** — Push branches frequently. Schedule encrypted off-provider backups of unpushed files and required state, protect the recovery key separately and test a restore. Backups are not configured by this installer. Rebuild from this repository, restore files, enroll a fresh node after retiring the old one and reconnect both clients. Avoid running two copies of a saved Tailscale identity.
+
+## Replace the VPS
+
+Adding a Mac or iPhone only requires [client setup](#pair-an-iphone-and-a-mac). Follow these steps if the Linux host itself needs replacing.
+
+1. Provision an Ubuntu 24.04 LTS VPS-3 in the OVHcloud control panel. The provider supplies the infrastructure (IaaS). This repository configures Rex on an existing Linux account.
+2. [Install the prerequisites and run setup.sh](#set-up-the-linux-account). Retire the old Rex node before enrolling the replacement under the same name.
+3. Reinstall the agent CLIs and authenticate again. Clone the pushed branches from GitHub and restore unpushed files from a verified encrypted backup. Keep the backup key and provider recovery codes accessible independently of the VPS and the original phone.
+4. Verify the new HTTPS address, update the paired clients if it changed and [test the handoff](#work-and-hand-off). Start fresh sessions as needed. A rebuild cannot recover running processes or files that were never pushed or backed up.
