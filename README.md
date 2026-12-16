@@ -1,26 +1,27 @@
 # Pocket Devbox
 
-Start on a Mac, continue on an iPhone, and return to the same Rex session. Adding a device leaves the cloud workspace running.
+**Rex is the only app you open to code.** Start a thread on your Mac, reply or approve changes on your iPhone while the Mac is offline, then return to the same thread.
 
 ```mermaid
 flowchart TD
-    D["Private dotfiles"] -->|Run bootstrap.sh| Mac["New Mac · Rex"]
-    Phone["New iPhone · Rex"] -->|Sign in and pair| VPN["Tailscale · Owner only"]
-    Mac -->|Sign in| VPN
-    subgraph VPS["OVHcloud IaaS · VPS-3"]
-        Server["Rex Server on Ubuntu 24.04"] --> Session["Persistent session"]
-        Session --> Agents["Coding agents"]
-        Session --> Files["Project files"]
+    D["Private dotfiles"] -->|bootstrap.sh| Mac["Rex on Mac"]
+    Mac <--> VPN["Tailscale · Owner only"]
+    Phone["Rex on iPhone"] <--> VPN
+    subgraph VPS["OVHcloud IaaS · VPS-3 · Ubuntu 24.04"]
+        Rex["Rex Server"] <--> Bridge["tr3x · One tab per thread"]
+        Bridge <--> T3["T3 Code · Headless"]
+        T3 --> Agents["Claude Code · Codex<br/>OpenCode · Antigravity"]
+        Agents --> Files["Project worktrees"]
     end
-    VPN <--> Server
-    Git["GitHub"] <-->|Push and pull| Files
+    VPN <--> Rex
+    Files <-->|Push and pull| Git["GitHub"]
     Backup["Encrypted backups"] -. Restore .-> Files
 ```
 
-**[New Mac or iPhone](SETUP.md#pair-an-iphone-and-a-mac)** — The private dotfiles restore Mac tools and Rex settings. On iPhone, sign in to Tailscale through Rex and pair with the existing server.
+**[Add a device](SETUP.md#pair-an-iphone-and-a-mac)** — Restore a Mac from private dotfiles or pair an iPhone in Rex. No T3 client or T3 Connect account is required.
 
-**[Replacement VPS](SETUP.md#replace-the-vps)** — Provision a new VPS-3 on OVHcloud’s infrastructure as a service (IaaS), run `setup.sh`, then recover projects from GitHub and encrypted backups.
+**[Replace the VPS](SETUP.md#replace-the-vps)** — Rebuild the server, reconnect the agents and recover work from GitHub and backups.
 
-**Status** — VPS provisioning and backup setup are manual. Live deployment, handoff and recovery still need testing.
+**Status** — VPS provisioning and backups are manual. The Linux integration and phone handoff still need live testing.
 
-[Set up the VPS](SETUP.md#set-up-the-linux-account) · [Test the handoff](SETUP.md#work-and-hand-off) · [Optional local Mac development](SETUP.md#optional-local-mac-development)
+[Set up Rex](SETUP.md#set-up-the-linux-account) · [Enable tr3x](SETUP.md#enable-tr3x) · [Test the handoff](SETUP.md#work-and-hand-off) · [Optional local Mac development](SETUP.md#optional-local-mac-development)

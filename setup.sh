@@ -14,7 +14,7 @@ node -e 'process.exit(Number(process.versions.node.split(".")[0]) < 20 ? 1 : 0)'
   echo "Node.js 20 or newer required." >&2
   exit 1
 }
-for unit in rex.socket rex.service; do
+for unit in rex.socket rex.service rex-server.service; do
   if systemctl --user is-enabled --quiet "$unit" || systemctl --user is-active --quiet "$unit"; then
     echo "Existing $unit detected. Resolve the competing Rex service first." >&2
     exit 1
