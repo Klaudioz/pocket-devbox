@@ -23,7 +23,7 @@ rex --autostart=false server status
 
 T3 Code and [t3-kanvas](https://github.com/Klaudioz/t3-kanvas) run as the development user and listen only on loopback. The host's own Tailscale node publishes them to your tailnet. Rex's embedded node serves only Rex. Do not forward their ports over SSH, and keep public ports closed. Rex does not open a tab per T3 thread: open T3 in a browser instead.
 
-1. From the admin account, join the host to the tailnet under your own account. [The script](setup-tailnet.sh) installs Tailscale if needed, prints a sign-in link on the first run and publishes T3 at `https://HOST.TAILNET.ts.net`. Serve settings persist across reboots.
+1. From the admin account, join the host to the tailnet under your own account. [The script](setup-tailnet.sh) installs Tailscale if needed, prints a sign-in link on the first run and publishes T3 at `https://HOST.TAILNET.ts.net` and Kanvas at `https://HOST.TAILNET.ts.net:8443/BOARD/`. Serve settings persist across reboots.
 
 ```sh
 ~/pocket-devbox/setup-tailnet.sh HOST   # or from a copy in the admin account
@@ -37,7 +37,7 @@ cd ~/pocket-devbox
 t3 project add "$HOME/src/my-project"
 ```
 
-[The controller setup](setup-t3-kanvas.sh) starts [headless T3](systemd/t3-kanvas-server.service) on `127.0.0.1:3773`, clones t3-kanvas to `~/t3-kanvas` with its tested venv, installs its units and starts the board and the hourly upgrader. It sets `t3_url` in every controller configuration to the tailnet address and opens Kanvas on the host's tailnet address, at `http://HOST.TAILNET.ts.net:8765/BOARD/`. It keeps any t3-kanvas unit edited on the host, such as a board service that serves more projects, and says so. Rerun it with `--poll` to start automatic dispatch once a manual run works.
+[The controller setup](setup-t3-kanvas.sh) starts [headless T3](systemd/t3-kanvas-server.service) on `127.0.0.1:3773`, clones t3-kanvas to `~/t3-kanvas` with its tested venv, installs its units and starts the board and the hourly upgrader. It sets `t3_url` in every controller configuration to the tailnet address and opens Kanvas's own listener on the host's tailnet address, which also admits the HTTPS address. Use the HTTPS address on a phone. It keeps any t3-kanvas unit edited on the host, such as a board service that serves more projects, and says so. Rerun it with `--poll` to start automatic dispatch once a manual run works.
 
 3. Pair each browser with T3 once: run `t3 pair --ttl 15m --label DEVICE` and open `https://HOST.TAILNET.ts.net/pair#token=TOKEN` on that device. Revoke old browsers with `t3 auth session`.
 

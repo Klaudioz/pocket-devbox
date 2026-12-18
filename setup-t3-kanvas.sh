@@ -103,5 +103,5 @@ fi
 curl -fs -X POST -H 'Content-Type: application/json' -d '{}' \
   "http://127.0.0.1:8765/$board/api/phone" >/dev/null
 echo "T3 Code: $t3_url  (pair a browser with: t3 pair --ttl 15m)"
-echo "Kanvas:  http://$host:8765/$board/"
+echo "Kanvas:  https://$host:8443/$board/  (needs setup-tailnet.sh; also http://$host:8765/$board/)"
 systemctl --user is-enabled --quiet t3-kanvas.timer || echo "Dispatch is off. After a manual run works, rerun with --poll."
