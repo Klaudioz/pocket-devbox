@@ -23,6 +23,32 @@ flowchart TD
     Backup["Encrypted backups"] -. Restore .-> Files
 ```
 
+### From an approved task to running code
+
+[t3-kanvas](https://github.com/Klaudioz/t3-kanvas) closes the loop. The VPS has no push access. The Mac merges the verified commit, runs it and confirms it.
+
+```mermaid
+sequenceDiagram
+    actor You
+    participant K as Kanvas · VPS
+    participant C as Controller and T3 · VPS
+    participant M as merge.py · Mac
+    participant G as GitHub
+    participant P as pull.py · Mac
+    You->>K: Approve a task
+    C->>K: Claim it, run an agent in a worktree
+    C->>C: Checks, repairs, AI review
+    C->>K: Approved, or Review for you
+    M->>C: Every minute over SSH: fetch the verified commit
+    M->>G: Push and merge into main
+    P->>G: Every minute: fetch main
+    P->>P: Fast-forward, install, restart the app, check it
+    M->>G: Confirm checks and the restart, or revert the merge
+    C->>G: Fetch the new base, start the next task
+```
+
+Agents never push, and broken merges revert themselves. Whatever reaches `main` runs on the Mac with your credentials, so keep the review rules and `person_paths` strict. See [working without a person](https://github.com/Klaudioz/t3-kanvas#working-without-a-person), [merging from the board](https://github.com/Klaudioz/t3-kanvas#merging-from-the-board) and [updating your own checkouts](https://github.com/Klaudioz/t3-kanvas#updating-your-own-checkouts).
+
 **[Add a device](SETUP.md#pair-an-iphone-and-a-mac)** — Restore a Mac from private dotfiles or pair an iPhone in Rex. No SSH tunnel, T3 client or T3 Connect account is required.
 
 **[Replace the VPS](SETUP.md#replace-the-vps)** — Rebuild the server, reconnect the agents and recover work from GitHub and backups.
