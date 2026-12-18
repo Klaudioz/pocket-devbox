@@ -1,0 +1,19 @@
+[Unit]
+Description=Headless T3 Code on loopback, for Rex shells, the browser and t3-kanvas
+After=network-online.target
+
+[Service]
+Environment=PATH=%h/.local/bin:%h/t3-kanvas/.venv/bin:/usr/local/bin:/usr/bin:/bin
+Environment=DO_NOT_TRACK=1
+# The name is the one t3-kanvas's upgrade.py restarts. A missing folder is not fatal.
+WorkingDirectory=-%h/src/t3-kanvas
+ExecStart=%h/.local/bin/t3 serve --host 127.0.0.1 --port 3773
+UMask=0077
+StandardOutput=append:%h/.t3/service.log
+StandardError=append:%h/.t3/service.log
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

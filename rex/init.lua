@@ -46,15 +46,3 @@ rex.action({
     end
   end,
 })
-
--- The service loads this checkout via REX_CONFIG. tr3x writes its module
--- beside the default init.lua instead. Keep generated paths outside Git.
-if rex.args == nil then
-  local config = os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")
-  local module = config .. "/rex/tr3x.lua"
-  local present = rex.exec({ "test", "-f", module })
-  if present and present.ok then
-    local ok, err = pcall(dofile, module)
-    if not ok then rex.log("warn", "Unable to load tr3x: " .. tostring(err)) end
-  end
-end
