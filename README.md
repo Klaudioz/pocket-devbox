@@ -25,16 +25,16 @@ flowchart TD
 
 ### From an approved task to running code
 
-[t3-kanvas](https://github.com/Klaudioz/t3-kanvas) closes the loop. The VPS has no push access. The Mac merges the verified commit, runs it and confirms it.
+[t3-kanvas](https://github.com/Klaudioz/t3-kanvas) closes the loop. The VPS has no push access. The computer where your app runs, macOS, Windows or Linux, merges the verified commit, runs it and confirms it.
 
 ```mermaid
 sequenceDiagram
     actor You
     participant K as Kanvas · VPS
     participant C as Controller and T3 · VPS
-    participant M as merge.py · Mac
+    participant M as merge.py · Your computer
     participant G as GitHub
-    participant P as pull.py · Mac
+    participant P as pull.py · Your computer
     You->>K: Approve a task
     C->>K: Claim it, run an agent in a worktree
     C->>C: Checks, repairs, AI review
@@ -47,7 +47,7 @@ sequenceDiagram
     C->>G: Fetch the new base, start the next task
 ```
 
-Agents never push, and broken merges revert themselves. Whatever reaches `main` runs on the Mac with your credentials, so keep the review rules and `person_paths` strict. See [working without a person](https://github.com/Klaudioz/t3-kanvas#working-without-a-person), [merging from the board](https://github.com/Klaudioz/t3-kanvas#merging-from-the-board) and [updating your own checkouts](https://github.com/Klaudioz/t3-kanvas#updating-your-own-checkouts).
+Agents never push, and broken merges revert themselves. Whatever reaches `main` runs on that computer with your credentials, so keep the review rules and `person_paths` strict. See [working without a person](https://github.com/Klaudioz/t3-kanvas#working-without-a-person), [merging from the board](https://github.com/Klaudioz/t3-kanvas#merging-from-the-board) and [updating your own checkouts](https://github.com/Klaudioz/t3-kanvas#updating-your-own-checkouts).
 
 **[Add a device](SETUP.md#pair-an-iphone-and-a-mac)** — Restore a Mac from private dotfiles or pair an iPhone in Rex. No SSH tunnel, T3 client or T3 Connect account is required.
 
