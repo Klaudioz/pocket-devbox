@@ -31,7 +31,11 @@ if [[ "$(git -C "$ext" rev-parse HEAD)" != "$pin" || -n "$(git -C "$ext" status 
   exit 1
 fi
 /usr/local/bin/rex config check "$PWD/rex/init.lua"
-loginctl enable-linger
+# Accounts reached through sudo cannot authorize linger themselves: run
+# `sudo loginctl enable-linger USER` from an admin account first.
+if [[ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" != yes ]]; then
+  loginctl enable-linger
+fi
 [[ "$(loginctl show-user "$USER" -p Linger --value)" == yes ]]
 units="$HOME/.config/systemd/user"
 mkdir -p "$units"

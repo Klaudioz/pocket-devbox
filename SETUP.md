@@ -3,8 +3,8 @@
 ## Set up the Linux account
 
 1. Provision an always-on Linux host with systemd, persistent home storage, a regular user and key-based SSH. Keep a provider console and recovery codes accessible from the phone. Restrict administrative access and leave public Rex ports closed.
-2. Install Git, GitHub CLI, Python 3 with curses and Node.js 20+ on the service PATH. Follow the [Rex Linux tarball instructions](https://www.superlogical.com/rex/docs/linux/installation) for a standalone binary at `/usr/local/bin/rex`. This project provides its own user services. Skip the default Rex socket installer.
-3. Sign in over SSH as the development user and run the following commands.
+2. Install Git, GitHub CLI, Python 3 with curses and Node.js 20+ on the service PATH. Install the standalone Rex binary at `/usr/local/bin/rex` with `curl -fsSL https://pkgs.superlogical.com/rex/install.sh | sh -s -- --tarball` from the admin account. See the [Rex Linux instructions](https://www.superlogical.com/rex/docs/linux/installation). This project provides its own user services. Skip the default Rex socket installer.
+3. Work as the development user, either over SSH or from an admin account with `sudo -u USER -i` after `sudo loginctl enable-linger USER`. Run the following commands.
 
 ```sh
 git clone https://github.com/Klaudioz/pocket-devbox.git ~/pocket-devbox
@@ -19,38 +19,42 @@ rex --autostart=false server status
 5. Authenticate GitHub on Linux with `gh auth login`, then verify `gh auth status` and push a disposable branch. Install and sign in to the agent CLIs you actually use in this account. Test them from a Rex shell with SSH disconnected. Keep credentials scoped to the projects on this host. Agents running as this user can read its files.
 6. Clone your projects on Linux. Push any outstanding Mac changes first, including work on side branches. Transfer ignored files and secrets separately if needed. Local processes, stashes and agent histories do not move with a clone.
 
-## Enable tr3x
+## Run t3-kanvas
 
-Keep T3 Code and [tr3x](https://github.com/macnason/tr3x) on the VPS. Both clients use Rex. Keep T3 on loopback and leave T3 Connect disabled. This setup does not provide T3 mobile push notifications or T3 Connect public webhook URLs.
+T3 Code and [t3-kanvas](https://github.com/Klaudioz/t3-kanvas) run as the development user and listen only on loopback. The host's own Tailscale node publishes them to your tailnet. Rex's embedded node serves only Rex. Do not forward their ports over SSH, and keep public ports closed. Rex does not open a tab per T3 thread: open T3 in a browser instead.
 
-1. As the same Linux user, install the [T3 CLI](https://github.com/pingdotgg/t3code/blob/main/docs/user/install.md#command-line). Ensure `~/.local/bin` is on PATH and that at least one provider CLI is installed and signed in. Use a disposable checkout for the first test.
-2. Start the [background service](https://github.com/pingdotgg/t3code/blob/main/docs/user/background-service.md) and add your project. Substitute its real path below.
+1. From the admin account, join the host to the tailnet under your own account. [The script](setup-tailnet.sh) installs Tailscale if needed, prints a sign-in link on the first run and publishes T3 at `https://HOST.TAILNET.ts.net`. Serve settings persist across reboots.
 
 ```sh
-t3 up --no-lan
-t3 project add "$HOME/src/my-project"
-cd ~/pocket-devbox
-./setup-tr3x.sh
+~/pocket-devbox/setup-tailnet.sh HOST   # or from a copy in the admin account
 ```
 
-3. Verify that `tr3x doctor` reports a connected local T3 server and active sync. Confirm only `pocket-devbox.service` serves Rex. If setup fails, check `t3 service status`, `rex --autostart=false ls` and the user service logs privately. Avoid posting pairing links or diagnostics publicly.
+2. As the development user, install the [T3 CLI](https://github.com/pingdotgg/t3code/blob/main/docs/user/install.md#command-line) in `~/.local/bin`, sign in to a provider and clone each project to `~/src`. Then run the controller setup. On the first run it stops after creating `~/t3-kanvas/config.toml`. Edit it as the [t3-kanvas setup](https://github.com/Klaudioz/t3-kanvas#setup) describes, create the board with `kanvas init` and run it again.
 
-[The bridge installer](setup-tr3x.sh) downloads tr3x 0.3.0 for Linux x86_64 or aarch64, checks SHA-256, disables tr3x automatic updates and runs the binary's installer. It updates the user's default Rex configuration and reloads Rex. The repository's Lua entry point loads the generated module from the user configuration directory. Skip the upstream shell installer because it manages a separate Rex service. Keep the generated files, credentials and T3 state outside this checkout.
+```sh
+cd ~/pocket-devbox
+./setup-t3-kanvas.sh
+t3 project add "$HOME/src/my-project"
+```
 
-For upgrades, review the new release and checksums before changing the pin. Test the T3 and Rex versions together. T3's desktop shortcuts, SnapShots and full diff interface are outside this workflow.
+[The controller setup](setup-t3-kanvas.sh) starts [headless T3](systemd/t3-kanvas-server.service) on `127.0.0.1:3773`, clones t3-kanvas to `~/t3-kanvas` with its tested venv, installs its units and starts the board and the hourly upgrader. It sets `t3_url` in every controller configuration to the tailnet address and opens Kanvas on the host's tailnet address, at `http://HOST.TAILNET.ts.net:8765/BOARD/`. It keeps any t3-kanvas unit edited on the host, such as a board service that serves more projects, and says so. Rerun it with `--poll` to start automatic dispatch once a manual run works.
+
+3. Pair each browser with T3 once: run `t3 pair --ttl 15m --label DEVICE` and open `https://HOST.TAILNET.ts.net/pair#token=TOKEN` on that device. Revoke old browsers with `t3 auth session`.
+
+Kanvas has no password: every peer that reaches the host can edit every open board, and an edit can start agent runs. Keep the tailnet owner-only or restrict the host with Tailscale access rules.
 
 ## Pair an iPhone and a Mac
 
 - **iPhone** — In [Rex for iOS](https://www.superlogical.com/rex/docs/reference/ios-settings), sign in to Tailscale with the same account. Run `rex server tailscale pair` on Linux and scan the QR code, or add the exact HTTPS address under Remote Hosts. Store that address privately for recovery.
-- **Any Mac** — Install Rex and Tailscale, sign in, then add the Linux HTTPS address as **cloud** in Remote Hosts. If your dotfiles already declare this host, skip manual registration. Select **cloud** before creating tabs. The Mac app uses its [bundled helper for actions](https://www.superlogical.com/rex/docs/reference/lua). Leave **Serve over Tailscale** off on the Mac.
+- **Any Mac** — Install Rex and Tailscale, sign in, then add the Linux HTTPS address as **cloud** in Remote Hosts. If your dotfiles already declare this host, skip manual registration. Select **cloud** before creating tabs. Open T3 and Kanvas in a browser at their tailnet addresses. The Mac app uses its [bundled helper for actions](https://www.superlogical.com/rex/docs/reference/lua). Leave **Serve over Tailscale** off on the Mac.
 - **Replacement Mac with my private dotfiles** — Use the same Apple Silicon account setup, clone the private dotfiles to `~/dotfiles` and run `./bootstrap.sh` there. Sign in to Tailscale, approve macOS prompts and launch Rex after the Linux peer is visible. If Rex opened before sign-in, run `rex config reload` on the Mac. Run `rex-work --check` and then `rex-work` to list existing cloud sessions. The private launcher discovers the owner’s named peer and never creates a local fallback session. The public checkout contains no private host address.
 
 ## Work and hand off
 
-1. In Rex, choose **cloud → T3 Code**. Start a thread in a disposable project, select a provider and check the access mode before sending. Ask the agent to inspect a file and wait for instructions.
-2. Disconnect SSH and put the Mac to sleep. On cellular, open Rex on the iPhone, select the same thread and use **Fit to This Device**. Ask a follow-up, review the response and test an approval with a harmless edit. Use `/model` to change models or `/snooze 1h` to defer a thread.
-3. Reopen the thread on the Mac. Confirm both messages and the file change are there. Disconnect the client when leaving. Closing a tr3x tab settles the thread and can stop [PR watching](https://github.com/pingdotgg/t3code/blob/main/docs/user/source-control.md#linked-pull-requests-and-watching).
-4. After testing the handoff and accounting for local work, turn off Mac sharing. Keep a plain Rex terminal available for recovery and server commands. The dashboard below is separate from the T3 Code session.
+1. In Rex, choose **cloud** and open a session in a disposable project. Start an agent CLI there, or start a thread in T3 in the browser. Ask the agent to inspect a file and wait for instructions.
+2. Disconnect SSH and put the Mac to sleep. On cellular, open Rex on the iPhone, select the same session and use **Fit to This Device**, or open the same T3 thread in Safari. Ask a follow-up, review the response and test an approval with a harmless edit.
+3. Reopen the session or thread on the Mac. Confirm both messages and the file change are there. Disconnect the client when leaving.
+4. After testing the handoff and accounting for local work, turn off Mac sharing. Keep a plain Rex terminal available for recovery and server commands. 
 
 ### Optional dashboard
 
@@ -69,7 +73,7 @@ For workflows requiring Xcode or another Mac-only tool, select the Mac's local h
 
 ## Recovery checks
 
-- **After logout or reboot** — Before using real projects, reboot the empty host and connect from the phone without logging into SSH. Open **T3 Code**, verify sync and send a test prompt. Check `loginctl show-user "$USER" -p Linger` and `systemctl --user status pocket-devbox pocket-tabs` if it fails. Inspect logs privately. [Session restore](https://www.superlogical.com/rex/docs/features/session-restore) can recover layout and supported agents. Arbitrary processes may need restarting.
+- **After logout or reboot** — Before using real projects, reboot the empty host and connect from the phone without logging into SSH. Open a cloud session in Rex and T3 in the browser, then send a test prompt. Check `tailscale status`, `loginctl show-user "$USER" -p Linger` and `systemctl --user status pocket-devbox pocket-tabs` if it fails. Inspect logs privately. [Session restore](https://www.superlogical.com/rex/docs/features/session-restore) can recover layout and supported agents. Arbitrary processes may need restarting.
 - **Lost client** — Revoke the device in Tailscale and revoke exposed credentials. Reconnect from another signed-in device.
 - **Lost server** — Push branches frequently. Schedule encrypted off-provider backups of unpushed files and required state, protect the recovery key separately and test a restore. Backups are not configured by this installer. Rebuild from this repository, restore files, enroll a fresh node after retiring the old one and reconnect both clients. Avoid running two copies of a saved Tailscale identity.
 
@@ -77,8 +81,8 @@ For workflows requiring Xcode or another Mac-only tool, select the Mac's local h
 
 Adding a Mac or iPhone only requires [client setup](#pair-an-iphone-and-a-mac). Follow these steps if the Linux host itself needs replacing.
 
-1. Provision an Ubuntu 24.04 LTS VPS-3 in the OVHcloud control panel. The provider supplies the infrastructure (IaaS). This repository configures Rex on an existing Linux account.
-2. [Install the prerequisites and run setup.sh](#set-up-the-linux-account). Retire the old Rex node before enrolling the replacement under the same name.
+1. Provision an Ubuntu 26.04 LTS VPS-3 in the OVHcloud control panel. The provider supplies the infrastructure (IaaS). This repository configures Rex on an existing Linux account.
+2. [Install the prerequisites and run setup.sh](#set-up-the-linux-account). Retire the old Rex and host nodes before enrolling replacements under the same names.
 3. Reinstall the agent CLIs and authenticate again. Clone the pushed branches from GitHub and restore unpushed files from a verified encrypted backup. Keep the backup key and provider recovery codes accessible independently of the VPS and the original phone.
-4. [Restore headless T3 and tr3x](#enable-tr3x), register the restored projects and verify provider access. Git alone does not preserve thread history.
+4. [Run setup-tailnet.sh and setup-t3-kanvas.sh](#run-t3-kanvas), restore the controller configurations and boards, register the projects, pair the browsers again and verify provider access. Git alone does not preserve thread history.
 5. Verify the new HTTPS address, update the paired clients if it changed and [test the handoff](#work-and-hand-off). Start fresh sessions as needed. A rebuild cannot recover running processes or files that were never pushed or backed up.
